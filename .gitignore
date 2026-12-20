@@ -1,0 +1,14 @@
+.ruff_cache/
+.venv/
+*.pyc
+.idea/
+.vscode/
+__pycache__/
+/resources/
+*.keys
+*.nsp
+*.nca
+*.xci
+/translation/*.bmg
+/release/
+/graphify-out/
