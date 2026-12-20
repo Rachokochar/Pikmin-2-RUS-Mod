@@ -4,9 +4,10 @@ import struct
 from collections import Counter
 
 import numpy as np
-from build_mod import align, yaz_encode
-from inspect_assets import rarc, yaz_decode
 from PIL import Image, ImageOps
+
+from scripts.tools.build_mod import align, yaz_encode
+from scripts.tools.inspect_assets import rarc, yaz_decode
 
 
 def u16(data, offset):

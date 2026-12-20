@@ -2,7 +2,6 @@
 
 import json
 import struct
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -11,13 +10,12 @@ if not __debug__:
     raise SystemExit('Do not run with python -O: build validation relies on assert')
 
 ROOT = Path(__file__).resolve().parent
-sys.path[:0] = [str(ROOT / 'scripts' / name) for name in ('tools', 'graphics')]
 
-from audit_translation import readable, tokens
-from build_font import build as build_font
-from build_mod import make_bmg, replace_archive, yaz_encode
-from build_textures import build as build_graphics
-from inspect_assets import ROMFS, messages, rarc, sections, yaz_decode
+from scripts.graphics.build_font import build as build_font
+from scripts.graphics.build_textures import build as build_graphics
+from scripts.tools.audit_translation import readable, tokens
+from scripts.tools.build_mod import make_bmg, replace_archive, yaz_encode
+from scripts.tools.inspect_assets import ROMFS, messages, rarc, sections, yaz_decode
 
 MOD_NAME = 'Pikmin 2 RUS Mod'
 PREFIX = MOD_NAME + '/romfs/'
@@ -106,7 +104,7 @@ def main():
         with ZipFile(package, 'w', ZIP_DEFLATED, compresslevel=9) as output:
             for name, data in entries.items():
                 output.writestr(PREFIX + name, data)
-            output.write(ROOT / 'scripts/README_RU.md', 'README_RU.md')
+            output.write(ROOT / 'scripts/README.md', 'README.md')
         with ZipFile(package) as output:
             if output.testzip() is not None:
                 raise RuntimeError('Generated ZIP failed its CRC check')
