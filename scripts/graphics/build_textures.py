@@ -16,7 +16,7 @@ from scripts.graphics.build_screens import (
 from scripts.tools.inspect_assets import ROMFS
 
 
-def glass(text, size, fill_width=False):
+def glass(text, size, fill_width=False, bold_glass=False, *, fill_height=False):
 	width, height = size
 	font = ImageFont.truetype(r'C:\Windows\Fonts\comicbd.ttf', height * 2)
 	bounds = font.getbbox(text)
@@ -25,8 +25,9 @@ def glass(text, size, fill_width=False):
 		fill=255)
 	mask = mask.crop(mask.getbbox())
 	mask.thumbnail((width - 6, height - 6), Image.Resampling.LANCZOS)
-	if fill_width:
-		mask = mask.resize((width - 6, mask.height), Image.Resampling.LANCZOS)
+	if fill_width or fill_height:
+		mask = mask.resize((width - 6 if fill_width else mask.width,
+			height - 6 if fill_height else mask.height), Image.Resampling.LANCZOS)
 	coverage = Image.new('L', size)
 	coverage.paste(mask, ((width - mask.width) // 2, (height - mask.height) // 2))
 	inner = coverage.filter(ImageFilter.MinFilter(5)).filter(
@@ -38,14 +39,15 @@ def glass(text, size, fill_width=False):
 	rim = np.clip(base - np.asarray(shifted, dtype=float) / 255, 0, 1)
 	glow = coverage.filter(ImageFilter.MaxFilter(5)).filter(
 		ImageFilter.GaussianBlur(1))
-	alpha = np.maximum(base * (.54 + .46 * rim), np.asarray(glow) / 255 * .65)
-	light = (100 + 155 * rim) * np.clip(base * 2, 0, 1)
+	opacity, brightness = (.88, 185) if bold_glass else (.54, 100)
+	alpha = np.maximum(base * (opacity + (1 - opacity) * rim), np.asarray(glow) / 255 * .65)
+	light = (brightness + (255 - brightness) * rim) * np.clip(base * 2, 0, 1)
 	return Image.fromarray(np.uint8(np.stack((light, alpha * 255), axis=2))).convert(
 		'LA',
 	)
 
 
-def bubble(original, text, cutoff, reflection_end):
+def bubble(original, text, cutoff, reflection_end, bold_glass=False):
 	width = original.width
 	result = original.convert('RGBA')
 	# Keep the original bubble below the reflection; reconstruct just its shoulder.
@@ -58,7 +60,8 @@ def bubble(original, text, cutoff, reflection_end):
 			strip.getchannel('A').point(lambda a, opacity=opacity: round(a * opacity)),
 		)
 		result.paste(strip, (0, y))
-	label = glass(text, (round(width * .86), cutoff)).convert('RGBA')
+	label_width = round(width * (.92 if bold_glass else .86))
+	label = glass(text, (label_width, cutoff), bold_glass=bold_glass).convert('RGBA')
 	left = (width - label.width) // 2
 	result.alpha_composite(label, (left, 0))
 	reflection = ImageOps.flip(label).resize((label.width, reflection_end - cutoff))
@@ -82,7 +85,7 @@ def build_textures():
 	]:
 		image = Image.open(io.BytesIO(original[index][2]))
 		if top:
-			replacement = bubble(image, text, top, end)
+			replacement = bubble(image, text, top, end, bold_glass=text != 'Этаж')
 		else:
 			label = glass(text, (image.width, round(image.height * .76)))
 			replacement = Image.new('LA', image.size)

@@ -2,6 +2,7 @@
 
 import struct
 from collections import Counter
+from functools import partial
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -180,19 +181,6 @@ class Motion:
         self.count = u16(data, 50)
         self.extra = bytearray()
 
-    def clone_tracks(self, donors):
-        count = u16(self.data, 44)
-        offsets = struct.unpack_from('<3I', self.data, 56)
-        assert all(0 <= donor < count for donor in donors)
-        tracks = b''.join(self.data[self.keys + donor * 54:self.keys + (donor + 1) * 54] for donor in donors)
-        end = self.keys + count * 54
-        assert end <= 32 + offsets[0]
-        tracks += bytes(-len(tracks) % 32)
-        self.data[end:end] = tracks
-        struct.pack_into('<H', self.data, 44, count + len(donors))
-        struct.pack_into('<3I', self.data, 56, *(offset + len(tracks) for offset in offsets))
-        self.translations += len(tracks)
-
     def move(self, pane_id, target, key=-1):
         offset = self.keys + (pane_id * 9 + 2) * 6
         count, index, mode = struct.unpack_from('<3H', self.data, offset)
@@ -280,26 +268,23 @@ def screen_labels(files, name, labels, glass, alternate=None, aliases=None):
 
 def press_start(files, name, glass):
     layout_path, motion_path = name + '.blo', name + '.bck'
-    original = Layout(files[layout_path])
-    donor = 'Pps09'
-    additions = [(donor, 'Pps10'), (donor, 'Pps11')]
-    layout = Layout(duplicate_panes(files[layout_path], additions))
+    layout = Layout(files[layout_path])
     motion = Motion(files[motion_path])
-    donor_id = u16(original.data, original.slots[donor][0] + 18)
-    motion.clone_tracks([donor_id] * len(additions))
-    panes = ('Pps00', 'Pps01', 'Pps02', 'Pps03', 'Pps09', 'Pps10', 'Pps11')
-    text = 'НАЖМИТЕ'
-    step = 28
-    for i, (pane, letter) in enumerate(zip(panes, text, strict=True)):
+    panes = ('Pps00', 'Pps01', 'Pps02', 'Pps03', 'Pps09')
+    left = -217
+    # The game drives the original five letter panes during the title sequence.
+    for pane, text in zip(panes, ('НА', 'Ж', 'М', 'И', 'ТЕ'), strict=True):
         pos, _ = layout.slots[pane]
         height = struct.unpack_from('<f', layout.data, pos + 44)[0]
-        x = -119 + (i - 3) * step
         assert layout.data[pos + 21] % 3 == 1
-        glyph = glass(letter, (step * 4, 192))
+        width = 28 * len(text)
+        x = left + width / 2
+        glyph = glass(text, (width * 4, 192))
         tex = f'ru_{name}_{pane.lower()}.bti'
-        files[tex] = texture(glyph.resize((step * 2, round(height * 2)), Image.Resampling.LANCZOS), files[layout.name(pane)])
-        layout.set(pane, tex, step, x)
+        files[tex] = texture(glyph.resize((width * 2, round(height * 2)), Image.Resampling.LANCZOS), files[layout.name(pane)])
+        layout.set(pane, tex, width, x)
         motion.move(u16(layout.data, pos + 18), x)
+        left += width
     files[layout_path] = layout.finish()
     files[motion_path] = motion.finish()
 
@@ -327,14 +312,16 @@ def screens(romfs, glass, bubble):
             files = {n: d for n, d, _, _ in rarc(archive)}
             if name == 'title':
                 labels = [([f'{tag}{i:02d}' for i in order], text, center, width) for tag, order, text, center, width in MENU]
-                screen_labels(files, 'title_menu_6', labels, glass, 'title_menu_5')
+                screen_labels(files, 'title_menu_6', labels, partial(glass, fill_height=True), 'title_menu_5')
                 for variant in 'abcd':
                     press_start(files, f'push_start_{variant}', glass)
             elif name in ('file_select', 'res_ground'):
                 for key, text in [('dicon_icon.bti', 'День'), ('new_icon.bti', 'Новое')]:
                     if key in files:
                         original = files[key]
-                        files[key] = texture(bubble(icon_image(original), text, 28, 42), original)
+                        icon = icon_image(original).resize((384, 448), Image.Resampling.LANCZOS)
+                        header = bytes((3,)) + original[1:]
+                        files[key] = texture(bubble(icon, text, 112, 168, bold_glass=True), header)
             elif name.endswith('00'):
                 text = 'Долина покоя'
                 label = glass(text, (480, 68))
