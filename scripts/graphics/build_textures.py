@@ -2,12 +2,17 @@
 
 import io
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
-
 import font_renderer as hd
-from build_screens import WARNINGS, extra_screens, screens, warning_image, warning_screens
+import numpy as np
+from build_screens import (
+    WARNINGS,
+    extra_screens,
+    screens,
+    warning_image,
+    warning_screens,
+)
 from inspect_assets import ROMFS
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 
 def glass(text, size, fill_width=False):
@@ -34,7 +39,7 @@ def glass(text, size, fill_width=False):
 
 
 def bubble(original, text, cutoff, reflection_end):
-    width, height = original.size
+    width = original.width
     result = original.convert('RGBA')
     # Keep the original bubble below the reflection; reconstruct just its shoulder.
     shoulder = result.crop((0, reflection_end, width, reflection_end + 1))
@@ -42,7 +47,7 @@ def bubble(original, text, cutoff, reflection_end):
     for y in range(cutoff, reflection_end):
         opacity = (y - cutoff) / (reflection_end - cutoff)
         strip = shoulder.copy()
-        strip.putalpha(strip.getchannel('A').point(lambda a: round(a * opacity)))
+        strip.putalpha(strip.getchannel('A').point(lambda a, opacity=opacity: round(a * opacity)))
         result.paste(strip, (0, y))
     label = glass(text, (round(width * .86), cutoff)).convert('RGBA')
     left = (width - label.width) // 2

@@ -1,14 +1,13 @@
 """Render HD glyphs and read/write the game texture packs."""
 import io
 import math
-from pathlib import Path
 import struct
+from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
-
-from inspect_assets import ROMFS
 from build_mod import decode_i8
+from inspect_assets import ROMFS
+from PIL import Image, ImageDraw, ImageFilter
 
 TR = ROMFS / 'data/texture_replace'
 FACE = Path(r'C:\Windows\Fonts\seguisb.ttf')
@@ -66,7 +65,7 @@ def glow(d):
 
 # ---------------------------------------------------------------- glyphs
 def render_fill(face, ch):
-    """Return (coverage 84x84 float, left(int, low px), adv(int, low px), info)."""
+    """Return (coverage 84x84 float, left(int, low px), adv(int, low px))."""
     bbox = face.getbbox(ch, anchor='ls')                  # in SS*HD pixels
     adv_hd = face.getlength(ch) / SS
     pad = 8 * SS
@@ -77,25 +76,22 @@ def render_fill(face, ch):
     ib = hi.getbbox()
     ink_left = ib[0] - (pad - bbox[0])                  # relative to origin, SS px
     ink_top = ib[1] - (pad - bbox[1])                   # relative to baseline (negative = up)
-    ink_bottom = ib[3] - (pad - bbox[1])
-    notes = []
     cap_top = face.getbbox('H', anchor='ls')[1]
     # vertical: fit accents above and descenders below without touching the body
     top_room = (BASE - TOP_LIMIT) * SS
     if -ink_top > top_room:
         if ch.isalpha() and -cap_top < top_room:
-            body_h = ink_bottom - cap_top                # rows from cap line down
             upper_h = cap_top - ink_top                  # accent region height
             new_upper = top_room + cap_top               # space left above cap line
             upper = ink.crop((0, 0, ink.width, upper_h)).resize((ink.width, max(1, new_upper)), Image.LANCZOS)
             lower = ink.crop((0, upper_h, ink.width, ink.height))
             ink = Image.new('L', (ink.width, upper.height + lower.height))
             ink.paste(upper, (0, 0)); ink.paste(lower, (0, upper.height))
-            ink_top = -top_room; notes.append('accent-squeezed')
+            ink_top = -top_room
         else:
             f = top_room / -ink_top
             ink = ink.resize((ink.width, max(1, round(ink.height * f))), Image.LANCZOS)
-            ink_top = round(ink_top * f); ink_bottom = ink_top + ink.height; notes.append('v-scaled')
+            ink_top = round(ink_top * f)
     bottom_room = (BOTTOM_LIMIT - BASE) * SS
     if ink_top + ink.height > bottom_room:
         below = ink_top + ink.height                       # rows below baseline
@@ -105,16 +101,15 @@ def render_fill(face, ch):
             lower = ink.crop((0, split, ink.width, ink.height)).resize((ink.width, max(1, bottom_room)), Image.LANCZOS)
             ink2 = Image.new('L', (ink.width, upper.height + lower.height))
             ink2.paste(upper, (0, 0)); ink2.paste(lower, (0, upper.height)); ink = ink2
-            notes.append('descender-squeezed')
         else:
             f = bottom_room / below
-            ink = ink.resize((ink.width, max(1, round(ink.height*f))), Image.LANCZOS); notes.append('v-scaled')
+            ink = ink.resize((ink.width, max(1, round(ink.height*f))), Image.LANCZOS)
     # horizontal
     max_w = (X_MAX - X_MIN) * SS
     xscale = 1.0
     if ink.width > max_w:
         xscale = max_w / ink.width
-        ink = ink.resize((max_w, ink.height), Image.LANCZOS); notes.append(f'x{xscale:.2f}')
+        ink = ink.resize((max_w, ink.height), Image.LANCZOS)
     inkw = ink.width / SS
     lsb = ink_left / SS * xscale
     adv_hd = adv_hd * xscale
@@ -129,7 +124,7 @@ def render_fill(face, ch):
     cell.paste(ink, (round(x0*SS), BASE*SS + ink_top))
     cov = np.asarray(cell.reduce(SS), np.float64) / 255.0
     adv = max(1, round((adv_hd + TRACK) / HD))
-    return cov, left, adv, notes
+    return cov, left, adv
 
 def glyph_rgba(cov):
     d = distance_outside(cov >= 0.5)
@@ -149,7 +144,9 @@ def sheet_map(ents, gly):
         for i, (hv, flag, png) in enumerate(ents):
             im = Image.open(io.BytesIO(png)).getchannel('A').resize((256, 256), Image.BOX)
             diffs.append(float(np.abs(np.asarray(im, float) - low).mean()))
-        best = int(np.argmin(diffs)); assert sorted(diffs)[0] < 25 < sorted(diffs)[1], diffs
+        best = int(np.argmin(diffs))
+        lowest, second = sorted(diffs)[:2]
+        assert lowest < 25 < second, diffs
         result[k] = best
     assert len(set(result.values())) == 3
     return result

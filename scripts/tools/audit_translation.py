@@ -1,16 +1,23 @@
 def tokens(raw):
-    p = 0;
-    text = bytearray()
-    while p < len(raw):
-        if raw[p] == 26:
-            if text: yield 'text', bytes(text)
-            text.clear()
-            n = raw[p + 1];
-            yield ('control', raw[p:p + n]);
-            p += n
+    """Split game text into ('text', bytes) and ('control', bytes) parts."""
+    pos = 0
+    start = 0
+    while pos < len(raw):
+        if raw[pos] == 26:
+            if start < pos:
+                yield 'text', raw[start:pos]
+            if pos + 2 > len(raw):
+                raise ValueError(f'Truncated control code at offset {pos}')
+            size = raw[pos + 1]
+            if size < 2 or pos + size > len(raw):
+                raise ValueError(f'Invalid control code length {size} at offset {pos}')
+            yield 'control', raw[pos:pos + size]
+            pos += size
+            start = pos
         else:
-            text.append(raw[p]);p += 1
-    if text: yield ('text', bytes(text))
+            pos += 1
+    if start < pos:
+        yield 'text', raw[start:pos]
 
 
 def readable(raw, encoding):

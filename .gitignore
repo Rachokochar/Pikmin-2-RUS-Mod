@@ -1,14 +1,21 @@
-.ruff_cache/
-.venv/
-*.pyc
-.idea/
-.vscode/
-__pycache__/
+# Игровые ресурсы и ключи — не публикуются
 /resources/
 *.keys
 *.nsp
 *.nca
 *.xci
-/translation/*.bmg
+
+# Результаты сборки
 /release/
+/translation/*.bmg
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE и локальные кэши
+.idea/
+.vscode/
+.ruff_cache/
 /graphify-out/

@@ -4,10 +4,9 @@ import struct
 from collections import Counter
 
 import numpy as np
-from PIL import Image, ImageOps
-
 from build_mod import align, yaz_encode
 from inspect_assets import rarc, yaz_decode
+from PIL import Image, ImageOps
 
 
 def u16(data, offset):
@@ -226,9 +225,9 @@ MENU = (
     ('Pom', range(7), 'БОНУСЫ', 0, 199),
 )
 COURSES = (
-    ('Лес пробуждения', ['PET%02d' % i for i in (0, 1, 2, 3, 4, 12, 6, 5, 7, 8, 9, 10, 11)]),
-    ('Загадочный водоём', ['PICT_%03d' % i for i in range(3, 17)]),
-    ('Дикие пустоши', ['PICT_%03d' % i for i in range(17, 28)]),
+    ('Лес пробуждения', [f'PET{i:02d}' for i in (0, 1, 2, 3, 4, 12, 6, 5, 7, 8, 9, 10, 11)]),
+    ('Загадочный водоём', [f'PICT_{i:03d}' for i in range(3, 17)]),
+    ('Дикие пустоши', [f'PICT_{i:03d}' for i in range(17, 28)]),
 )
 
 

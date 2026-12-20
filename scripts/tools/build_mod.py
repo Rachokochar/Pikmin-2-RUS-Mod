@@ -1,8 +1,10 @@
 """Switch BMG, RARC, Yaz0 and font texture helpers."""
 import re
 import struct
+
+from inspect_assets import rarc, sections, yaz_decode
 from PIL import Image
-from inspect_assets import sections, rarc, yaz_decode
+
 
 def align(n,a=32): return (n+a-1)//a*a
 
@@ -40,16 +42,6 @@ def decode_i8(src,width,height):
             out[y*width+x]=src[off]
     return Image.frombytes('L',(width,height),bytes(out))
 
-def encode_i8(image):
-    width,height=image.size;src=image.tobytes();out=bytearray(len(src))
-    for y in range(height):
-        for x in range(width):
-            off=((y//4)*(width//8)+(x//8))*32+(y%4)*8+x%8
-            out[off]=src[y*width+x]
-    result=bytes(out)
-    assert decode_i8(result,width,height).tobytes()==src
-    return result
-
 def glyph_box(index):
     sheet,index=divmod(index,81)
     row,col=divmod(index,9)
@@ -59,7 +51,9 @@ def encode_text(text):
     out=bytearray()
     for piece in re.split(r'(\{[0-9a-fA-F]+\})',text):
         if re.fullmatch(r'\{[0-9a-fA-F]+\}',piece):
-            b=bytes.fromhex(piece[1:-1]);assert b[0]==26 and b[1]==len(b)
+            b=bytes.fromhex(piece[1:-1])
+            if len(b) < 2 or b[0] != 26 or b[1] != len(b):
+                raise ValueError(f'Invalid control code {piece}')
             out.extend(b)
         else:out.extend(piece.encode('cp1251'))
     return bytes(out)

@@ -1,19 +1,22 @@
 """Build the Pikmin 2 Switch localization from translation/mesRes_engUS.txt."""
 
 import json
-from pathlib import Path
 import struct
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
+
+if not __debug__:
+    raise SystemExit('Do not run with python -O: build validation relies on assert')
 
 ROOT = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT / 'scripts' / name) for name in ('tools', 'graphics')]
 
 from audit_translation import readable, tokens
-from build_textures import build as build_graphics
 from build_font import build as build_font
 from build_mod import make_bmg, replace_archive, yaz_encode
+from build_textures import build as build_graphics
 from inspect_assets import ROMFS, messages, rarc, sections, yaz_decode
 
 MOD_NAME = 'Pikmin 2 RUS Mod'

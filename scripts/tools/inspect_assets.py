@@ -1,5 +1,5 @@
-from pathlib import Path
 import struct
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ROMFS = ROOT / 'resources' / 'romfs_extracted'
@@ -50,7 +50,7 @@ def rarc(b):
     files = []
     for i in range(n):
         p = base+entries+i*24
-        fid,h,name,pad,flags,off,size = struct.unpack_from('<HHHBBII',b,p)
+        _fid, _h, name, _pad, flags, off, size = struct.unpack_from('<HHHBBII', b, p)
         name = b[strings+name:b.index(0,strings+name)].decode('ascii')
         if flags & 1: files.append((name,b[data+off:data+off+size],p,off))
     return files
