@@ -349,6 +349,18 @@ def numbered(prefix, order):
 
 
 def extra_labels(archive):
+    if archive in ('hensai_demo_parsent', 'hensai_demo_kanryo'):
+        if archive == 'hensai_demo_parsent':
+            # The first three panes are the game's dynamic percentage counter.
+            rows = [((3, 4, 5, 10, 11, 12), 'ДОЛГА', 169, 245),
+                    ((6, 7, 8, 9, *range(13, 19)), 'ПОГАШЕНО!', 104, 410)]
+        else:
+            # Leave the raised apostrophe slot blank at the end of the pane list.
+            rows = [((0, 1, 2, 4, 5, 6, *range(10, 15), 3), 'ВЫ ПОГАСИЛИ', 196, 563),
+                    ((7, 8, 9, *range(15, 26)), 'ВЕСЬ ДОЛГ!', 361, 540)]
+        labels = [(numbered('Pfont', ids), text, center, width) for ids, text, center, width in rows]
+        aliases = {f'Pfont{i:02d}': [f'Pfonto{i:02d}', f'Pfonty{i:02d}'] for ids, *_ in rows for i in ids}
+        yield archive, labels, aliases
     results = {
         'result_title_new': ('PEtext', 12, 'Итоги дня', 320, 435),
         'result_item': ('Ptit', 11, 'Выручка', 448, 320),
@@ -474,7 +486,8 @@ def cave_glyphs(files, glass):
 
 def extra_screens(romfs, glass):
     archives = ('result_title_new', 'result_item', 'result_doukutu', 'result_mail', 'result_fuetaheta',
-                'final_floor', 'ready_go', 'win_lose', 'res_floor_name', 'res_floor_name_eng_pal')
+                'final_floor', 'ready_go', 'win_lose', 'res_floor_name', 'res_floor_name_eng_pal',
+                'hensai_demo_parsent', 'hensai_demo_kanryo')
     for name in archives:
         for language in ('engUS', 'engEU'):
             path = f'pikmin2/new_screen/{language}/{name}.szs'
