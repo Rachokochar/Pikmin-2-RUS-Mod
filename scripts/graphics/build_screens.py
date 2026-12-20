@@ -319,9 +319,15 @@ def screens(romfs, glass, bubble):
                 for key, text in [('dicon_icon.bti', 'День'), ('new_icon.bti', 'Новое')]:
                     if key in files:
                         original = files[key]
-                        icon = icon_image(original).resize((384, 448), Image.Resampling.LANCZOS)
-                        header = bytes((3,)) + original[1:]
-                        files[key] = texture(bubble(icon, text, 112, 168, bold_glass=True), header)
+                        icon = icon_image(original)
+                        if name == 'file_select':
+                            # Keep HD icons out of the gameplay HUD's resource archive.
+                            icon = icon.resize((384, 448), Image.Resampling.LANCZOS)
+                            icon = bubble(icon, text, 112, 168, bold_glass=True, menu_label=True)
+                        else:
+                            icon = bubble(icon, text, 28, 42, bold_glass=True)
+                        files[key] = texture(icon, original)
+                        assert name != 'res_ground' or len(files[key]) == len(original)
             elif name.endswith('00'):
                 text = 'Долина покоя'
                 label = glass(text, (480, 68))

@@ -47,7 +47,7 @@ def glass(text, size, fill_width=False, bold_glass=False, *, fill_height=False):
 	)
 
 
-def bubble(original, text, cutoff, reflection_end, bold_glass=False):
+def bubble(original, text, cutoff, reflection_end, bold_glass=False, *, menu_label=False):
 	width = original.width
 	result = original.convert('RGBA')
 	# Keep the original bubble below the reflection; reconstruct just its shoulder.
@@ -61,7 +61,10 @@ def bubble(original, text, cutoff, reflection_end, bold_glass=False):
 		)
 		result.paste(strip, (0, y))
 	label_width = round(width * (.92 if bold_glass else .86))
-	label = glass(text, (label_width, cutoff), bold_glass=bold_glass).convert('RGBA')
+	if menu_label:
+		label = glass(text, (label_width, cutoff), fill_width=True, fill_height=True).convert('RGBA')
+	else:
+		label = glass(text, (label_width, cutoff), bold_glass=bold_glass).convert('RGBA')
 	left = (width - label.width) // 2
 	result.alpha_composite(label, (left, 0))
 	reflection = ImageOps.flip(label).resize((label.width, reflection_end - cutoff))
