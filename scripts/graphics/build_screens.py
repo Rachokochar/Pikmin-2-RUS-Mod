@@ -245,7 +245,8 @@ def screen_labels(files, name, labels, glass, alternate=None, aliases=None):
                 left, right = display.width, display.width + 4
                 unit = Image.new('LA', (4, display.height))
             piece_width = (right - left) / 4
-            unit = unit.resize((max(2, round(piece_width * 2)), round(height * 2)), Image.Resampling.LANCZOS)
+            if not name.startswith('course_name'):
+                unit = unit.resize((max(2, round(piece_width * 2)), round(height * 2)), Image.Resampling.LANCZOS)
             tex = f'ru_{name}_{pane.lower()}.bti'
             assert tex not in files
             files[tex] = texture(unit, header)
@@ -304,7 +305,8 @@ def icon_image(data):
 
 
 def screens(romfs, glass, bubble):
-    archives = ['title', 'file_select', 'res_ground', *(f'res_course_name{i:02d}' for i in range(4))]
+    # Course 00 needs its original BTI hashes for the CommonTexture HD title and mask.
+    archives = ['title', 'file_select', 'res_ground', *(f'res_course_name{i:02d}' for i in range(1, 4))]
     for name in archives:
         for language in ('engUS', 'engEU'):
             path = f'pikmin2/new_screen/{language}/{name}.szs'
@@ -328,15 +330,6 @@ def screens(romfs, glass, bubble):
                             icon = bubble(icon, text, 28, 42, bold_glass=True)
                         files[key] = texture(icon, original)
                         assert name != 'res_ground' or len(files[key]) == len(original)
-            elif name.endswith('00'):
-                text = 'Долина покоя'
-                label = glass(text, (480, 68))
-                pane = Image.new('LA', (480, 80))
-                pane.paste(label, (0, 6))
-                alpha = pane.getchannel('A')
-                files['course_name_00.bti'] = texture(Image.merge('LA', (Image.new('L', pane.size, 255), alpha)), files['course_name_00.bti'])
-                mask = Image.merge('LA', (Image.new('L', pane.size), ImageOps.invert(alpha)))
-                files['course_name_nuki_00.bti'] = texture(mask, files['course_name_nuki_00.bti'])
             else:
                 index = int(name[-2:])
                 text, panes = COURSES[index - 1]
@@ -405,83 +398,37 @@ def extra_labels(archive):
                             shadow_center, width, shadow_key)], None
 
 
-def duplicate_panes(data, tags):
-    layout = Layout(data)
-    # Duplicate complete picture panes and give them independent MAT1 records.
-    sections = []
-    mat = bytearray(data[layout.mat:layout.mat + layout.mat_size])
-    offsets = layout.offsets.copy()
-    count = u16(mat, 8)
-    records = bytearray()
-    duplicates = {}
-    max_id = max(u16(data, p + 18) for p, _ in layout.slots.values())
-    for index, (donor, tag) in enumerate(tags):
-        p, field = layout.slots[donor]
-        records.extend(data[field - 56:field - 56 + 232])
-        assert struct.unpack_from('<I', data, p + 4)[0] == 128
-        pane = bytearray(data[p:p + 128])
-        pane[24:32] = tag.encode('ascii').ljust(8, b'\0')[::-1]
-        struct.pack_into('<H', pane, 18, max_id + index + 1)
-        struct.pack_into('<H', pane, 84, count + index)
-        duplicates.setdefault(p, []).append(pane)
-    remap = mat[offsets[1]:offsets[1] + count * 2]
-    remap.extend(struct.pack(f'<{len(tags)}H', *range(count, count + len(tags))))
-    remap.extend(bytes(-len(remap) % 4))
-    names = []
-    start = offsets[2]
-    for i in range(u16(mat, start)):
-        pos = start + u16(mat, start + 6 + 4 * i)
-        names.append(bytes(mat[pos:mat.index(0, pos)]))
-    assert len(names) == count
-    names.extend(tag.encode('ascii') for _, tag in tags)
-    table = bytearray(struct.pack('<HH', len(names), 0xffff))
-    strings = bytearray()
-    for label in names:
-        key = 0
-        for byte in label:
-            key = (key * 3 + byte) & 0xffff
-        table.extend(struct.pack('<HH', key, 4 + 4 * len(names) + len(strings)))
-        strings.extend(label + b'\0')
-    table.extend(strings)
-    table.extend(bytes(-len(table) % 4))
-    end = min(off for off in offsets if off > start)
-    for left, right, content in ((start, end, table), (offsets[1], start, remap),
-                                 (offsets[1], offsets[1], records)):
-        mat[left:right] = content
-        delta = len(content) - (right - left)
-        offsets = [off + delta if off >= right and off > 0 else off for off in offsets]
-    mat.extend(bytes(-len(mat) % 32))
-    struct.pack_into('<IH', mat, 4, len(mat), count + len(tags))
-    struct.pack_into('<23I', mat, 12, *offsets)
-    for tag, p, size in chunks(data):
-        sections.append(mat if tag == b'1TAM' else data[p:p + size])
-        sections.extend(duplicates.get(p, ()))
-    tail = 32 + sum(size for _, _, size in chunks(data))
-    data = bytearray(data[:32] + b''.join(sections) + data[tail:])
-    struct.pack_into('<II', data, 8, len(data), struct.unpack_from('<I', data, 12)[0] + len(tags))
-    return data
-
-
 def cave_glyphs(files, glass):
     name = 'new_font_0_eng_pal.blo'
-    data = files[name]
-    uppercase = 'xffc0' not in Layout(data).slots
-    tags = [('PICT_098', 'xFFF0' if uppercase else 'xfff0'), ('err', 'xFFF7' if uppercase else 'xfff7')]
-    layout = Layout(duplicate_panes(data, tags))
-    letters = {}
-    for byte in range(0xc0, 0x100):
-        tag = f'xff{byte:02x}'
-        pane = 'x' + tag[1:].upper() if uppercase else tag
+    layout = Layout(files[name])
+    fmt = 'xFF{:02X}' if 'xFFC0' in layout.slots else 'xff{:02x}'
+    # Reuse the 62 accented letters and two spare panes without growing the scene heap.
+    donors = [fmt.format(i) for i in range(0xc0, 0x100) if fmt.format(i) in layout.slots]
+    donors.extend(['PICT_098', fmt.format(0xbf)])
+    expected = {}
+    for byte, donor in zip(range(0xc0, 0x100), donors, strict=True):
+        target = fmt.format(byte - 0xbf)
+        pos, _ = layout.slots[donor]
+        if target in layout.slots:
+            other, _ = layout.slots[target]
+            layout.data[other+24:other+32] = layout.data[pos+24:pos+32]
+        layout.data[pos+24:pos+32] = target.encode()[::-1].ljust(8, b'\0')
         char = bytes([byte]).decode('cp1251')
-        stem = f'ru_cave_{byte:02x}.bti'
-        width = 24 if char in 'ілгтсз' else 42 if char.lower() in 'жшщюмфы' else 34
-        glyph = glass(char, (width * 2, 80))
-        files[stem] = texture(glyph, files[layout.name(pane)])
-        layout.set(pane, stem, width)
-        letters[pane] = stem
-    files[name] = layout.finish()
+        width = 24 if char in 'лгтсз' else 42 if char.lower() in 'жшщюмфы' else 34
+        struct.pack_into('<f', layout.data, pos + 40, width)
+        tex = layout.name(donor)
+        original = files[tex]
+        size = struct.unpack_from('<HH', original, 2)
+        glyph = glass(char, (width * 4, 160), bold_glass=True)
+        files[tex] = texture(glyph.resize(size, Image.Resampling.LANCZOS), original)
+        assert len(files[tex]) == len(original)
+        expected[target] = tex
+    files[name] = bytes(layout.data)
     rebuilt = Layout(files[name])
-    assert len(letters) == 64 and all(rebuilt.name(pane) == tex for pane, tex in letters.items())
+    assert len(rebuilt.slots) == len(layout.slots) and len(set(expected.values())) == 64
+    assert all(rebuilt.name(tag) == tex for tag, tex in expected.items())
+    for code, char in zip((0x1e, 0x33, 0x21, 0x27), 'Этаж'):
+        assert rebuilt.name(fmt.format(code)) == layout.name(donors[ord(char) - ord('А')])
 
 
 def extra_screens(romfs, glass):
@@ -495,9 +442,18 @@ def extra_screens(romfs, glass):
             files = {n: d for n, d, _, _ in rarc(archive)}
             if name.startswith('res_floor_name'):
                 cave_glyphs(files, glass)
-            else:
-                for layout, labels, aliases in extra_labels(name):
-                    screen_labels(files, layout, labels, glass, aliases=aliases)
+                # Preserve the original directory, offsets and padding in the gameplay archive.
+                patched = bytearray(archive)
+                base = sum(struct.unpack_from('<II', archive, 8))
+                for key, old, _, offset in rarc(archive):
+                    assert len(files[key]) == len(old)
+                    start = base + offset
+                    patched[start:start + len(old)] = files[key]
+                assert {k: v for k, v, _, _ in rarc(patched)} == files
+                yield path, yaz_encode(patched)
+                continue
+            for layout, labels, aliases in extra_labels(name):
+                screen_labels(files, layout, labels, glass, aliases=aliases)
             yield path, repack(archive, files)
 
 
