@@ -306,7 +306,7 @@ def icon_image(data):
 
 def screens(romfs, glass, bubble):
     # Course 00 needs its original BTI hashes for the CommonTexture HD title and mask.
-    archives = ['title', 'file_select', 'res_ground', *(f'res_course_name{i:02d}' for i in range(1, 4))]
+    archives = ['title', 'file_select', *(f'res_course_name{i:02d}' for i in range(1, 4))]
     for name in archives:
         for language in ('engUS', 'engEU'):
             path = f'pikmin2/new_screen/{language}/{name}.szs'
@@ -317,19 +317,12 @@ def screens(romfs, glass, bubble):
                 screen_labels(files, 'title_menu_6', labels, partial(glass, fill_height=True), 'title_menu_5')
                 for variant in 'abcd':
                     press_start(files, f'push_start_{variant}', glass)
-            elif name in ('file_select', 'res_ground'):
-                for key, text in [('dicon_icon.bti', 'День'), ('new_icon.bti', 'Новое')]:
-                    if key in files:
-                        original = files[key]
-                        icon = icon_image(original)
-                        if name == 'file_select':
-                            # Keep HD icons out of the gameplay HUD's resource archive.
-                            icon = icon.resize((384, 448), Image.Resampling.LANCZOS)
-                            icon = bubble(icon, text, 112, 168, bold_glass=True, menu_label=True)
-                        else:
-                            icon = bubble(icon, text, 28, 42, bold_glass=True)
-                        files[key] = texture(icon, original)
-                        assert name != 'res_ground' or len(files[key]) == len(original)
+            elif name == 'file_select':
+                # Leave dicon_icon intact: both the HUD and saves use the HD Day bubble.
+                original = files['new_icon.bti']
+                icon = icon_image(original).resize((384, 448), Image.Resampling.LANCZOS)
+                icon = bubble(icon, 'Новое', 112, 168, bold_glass=True, menu_label=True)
+                files['new_icon.bti'] = texture(icon, original)
             else:
                 index = int(name[-2:])
                 text, panes = COURSES[index - 1]
@@ -398,6 +391,36 @@ def extra_labels(archive):
                             shadow_center, width, shadow_key)], None
 
 
+def final_floor_hud(files, glass):
+    layout = Layout(files['cave_pikmin.blo'])
+    # Both languages have six usable letter textures, including in challenge mode.
+    letters = [r[2:].decode() for r in layout.refs if r.endswith(b'_48.bti') and r[2:].decode() in files]
+    pieces = [('ПОС', 8, 112, 12, 31, 12), ('ЛЕД', 10, 143, 8, 31, 0),
+              ('НИЙ', 14, 174, 12, 31, -12), ('ЭТ', 4, 130, 29, 26, 7),
+              ('АЖ', 6, 156, 29, 26, -7), ('', 1, 0, 0, 1, 0)]
+    for tex, (text, index, x, y, width, angle) in zip(letters[:6], pieces, strict=True):
+        image = Image.new('LA', (48, 48))
+        if text:
+            label = glass(text, (width * 6, 96), fill_width=True, fill_height=True)
+            image = label.resize(image.size, Image.Resampling.LANCZOS)
+        files[tex] = texture(image, files[tex])
+        pane = f'PICT_{index:03d}'
+        pos, _ = layout.slots[pane]
+        layout.set(pane, tex, width, x - width / 2 if layout.data[pos + 21] == 0 else x)
+        struct.pack_into('<f', layout.data, pos + 44, 16)
+        struct.pack_into('<f', layout.data, pos + 64, angle % 360)
+        struct.pack_into('<f', layout.data, pos + 72, y - 8 if layout.data[pos + 21] == 0 else y)
+        if not text:
+            for unused in (5, 7, 9, 11, 12, 15):
+                layout.set(f'PICT_{unused:03d}', tex)
+    assert len(layout.refs) == layout.count
+    files['cave_pikmin.blo'] = bytes(layout.data)
+
+
+def cave_width(char):
+    return 24 if char in 'лгтсз' else 42 if char.lower() in 'жшщюмфы' else 34
+
+
 def cave_glyphs(files, glass):
     name = 'new_font_0_eng_pal.blo'
     layout = Layout(files[name])
@@ -405,6 +428,9 @@ def cave_glyphs(files, glass):
     # Reuse the 62 accented letters and two spare panes without growing the scene heap.
     donors = [fmt.format(i) for i in range(0xc0, 0x100) if fmt.format(i) in layout.slots]
     donors.extend(['PICT_098', fmt.format(0xbf)])
+    if 'um_s_n2_0.bti' in files:
+        layout.set(donors[-1], 'um_s_n2_0.bti')
+        assert len(layout.refs) == layout.count
     expected = {}
     for byte, donor in zip(range(0xc0, 0x100), donors, strict=True):
         target = fmt.format(byte - 0xbf)
@@ -414,34 +440,45 @@ def cave_glyphs(files, glass):
             layout.data[other+24:other+32] = layout.data[pos+24:pos+32]
         layout.data[pos+24:pos+32] = target.encode()[::-1].ljust(8, b'\0')
         char = bytes([byte]).decode('cp1251')
-        width = 24 if char in 'лгтсз' else 42 if char.lower() in 'жшщюмфы' else 34
+        width = cave_width(char)
         struct.pack_into('<f', layout.data, pos + 40, width)
+        # The last donor is an inverted question mark; use upright texture coordinates.
+        if byte == 0xff:
+            upright = layout.slots['x8281'][0]
+            layout.data[pos + 96:pos + 112] = layout.data[upright + 96:upright + 112]
         tex = layout.name(donor)
-        original = files[tex]
-        size = struct.unpack_from('<HH', original, 2)
-        glyph = glass(char, (width * 4, 160), bold_glass=True)
-        files[tex] = texture(glyph.resize(size, Image.Resampling.LANCZOS), original)
-        assert len(files[tex]) == len(original)
+        # Keep the original BTIs for HD lookup. The legacy layout lacks a spare ñ.
+        if tex == 'um_hatena_0.bti':
+            original = files[tex]
+            size = struct.unpack_from('<HH', original, 2)
+            glyph = glass(char, (width * 4, 160))
+            files[tex] = texture(glyph.resize(size, Image.Resampling.LANCZOS), original)
         expected[target] = tex
     files[name] = bytes(layout.data)
     rebuilt = Layout(files[name])
     assert len(rebuilt.slots) == len(layout.slots) and len(set(expected.values())) == 64
+    ya = rebuilt.slots[fmt.format(0x40)][0]
+    assert rebuilt.data[ya + 96:ya + 112] == rebuilt.data[upright + 96:upright + 112]
     assert all(rebuilt.name(tag) == tex for tag, tex in expected.items())
     for code, char in zip((0x1e, 0x33, 0x21, 0x27), 'Этаж'):
         assert rebuilt.name(fmt.format(code)) == layout.name(donors[ord(char) - ord('А')])
 
 
-def extra_screens(romfs, glass):
+def extra_screens(romfs, glass, cave_glass):
     archives = ('result_title_new', 'result_item', 'result_doukutu', 'result_mail', 'result_fuetaheta',
                 'final_floor', 'ready_go', 'win_lose', 'res_floor_name', 'res_floor_name_eng_pal',
+                'res_cave', 'res_challenge_1p',
                 'hensai_demo_parsent', 'hensai_demo_kanryo')
     for name in archives:
         for language in ('engUS', 'engEU'):
             path = f'pikmin2/new_screen/{language}/{name}.szs'
             archive = yaz_decode((romfs / path).read_bytes())
             files = {n: d for n, d, _, _ in rarc(archive)}
-            if name.startswith('res_floor_name'):
-                cave_glyphs(files, glass)
+            if name.startswith('res_floor_name') or name in ('res_cave', 'res_challenge_1p'):
+                if name.startswith('res_floor_name'):
+                    cave_glyphs(files, cave_glass)
+                else:
+                    final_floor_hud(files, glass)
                 # Preserve the original directory, offsets and padding in the gameplay archive.
                 patched = bytearray(archive)
                 base = sum(struct.unpack_from('<II', archive, 8))

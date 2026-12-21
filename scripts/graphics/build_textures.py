@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from scripts.graphics import font_renderer as hd
 from scripts.graphics.build_screens import (
 	WARNINGS,
+	cave_width,
 	extra_screens,
 	screens,
 	warning_image,
@@ -16,7 +17,7 @@ from scripts.graphics.build_screens import (
 from scripts.tools.inspect_assets import ROMFS
 
 
-def glass(text, size, fill_width=False, bold_glass=False, *, fill_height=False):
+def text_mask(text, size, fill_width, fill_height):
 	width, height = size
 	font = ImageFont.truetype(r'C:\Windows\Fonts\comicbd.ttf', height * 2)
 	bounds = font.getbbox(text)
@@ -30,6 +31,11 @@ def glass(text, size, fill_width=False, bold_glass=False, *, fill_height=False):
 			height - 6 if fill_height else mask.height), Image.Resampling.LANCZOS)
 	coverage = Image.new('L', size)
 	coverage.paste(mask, ((width - mask.width) // 2, (height - mask.height) // 2))
+	return coverage
+
+
+def glass(text, size, fill_width=False, bold_glass=False, *, fill_height=False):
+	coverage = text_mask(text, size, fill_width, fill_height)
 	inner = coverage.filter(ImageFilter.MinFilter(5)).filter(
 		ImageFilter.GaussianBlur(2),
 	)
@@ -75,6 +81,43 @@ def bubble(original, text, cutoff, reflection_end, bold_glass=False, *, menu_lab
 	return result.convert(original.mode)
 
 
+# HD indices in the order of cave_glyphs donors, CP1251 А through я.
+CAVE_HD = (
+	189, 81, 292, 228, 309, 201, 318, 282, 297, 160, 148, 11, 153, 138, 58, 98,
+	50, 62, 156, 88, 154, 240, 77, 111, 271, 36, 196, 18, 105, 84, 21, 61,
+	257, 5, 262, 284, None, 144, 72, 274, 314, 152, 222, 175, 83, 304, 330, 184,
+	181, 269, 164, 218, 259, 149, 312, 117, 35, 86, 90, 263, 249, 71, 260, 55,
+)
+
+
+def cave_glass(char, size):
+	mask = text_mask(char, size, False, False)
+	# Match the cave numerals: white rim, clear center, no gray fill.
+	inner = mask.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.GaussianBlur(4))
+	alpha = np.asarray(mask) * (1 - .82 * np.asarray(inner) / 255)
+	return Image.merge('LA', (Image.new('L', size, 255), Image.fromarray(np.uint8(alpha))))
+
+
+def cave_textures(common, other):
+	assert len(set(CAVE_HD)) == len(CAVE_HD) == 64
+	# Preserve PNG dimensions and keep each pack within its original glyph budget.
+	levels = [round(i / 17) * 17 for i in range(256)] * 2
+	for pack, slots in ((common, list(enumerate(CAVE_HD)) + list(enumerate((38, 112, 167, 213), 44))),
+	                    (other, [(36, 314)])):
+		budget = sum(len(pack[i][2]) for _, i in slots if i is not None)
+		for offset, index in slots:
+			if index is None:
+				continue
+			char = chr(ord('А') + offset)
+			image = Image.open(io.BytesIO(pack[index][2]))
+			assert image.mode == 'LA' and 160 <= image.height <= 165
+			glyph = cave_glass(char, (cave_width(char) * 4, 160))
+			encoded = io.BytesIO()
+			glyph.resize(image.size, Image.Resampling.LANCZOS).point(levels).save(encoded, 'PNG', optimize=True)
+			pack[index][2] = encoded.getvalue()
+		assert sum(len(pack[i][2]) for _, i in slots if i is not None) <= budget
+
+
 def build_textures():
 	original = hd.read_pack('CommonTexture')
 	modified = [entry.copy() for entry in original]
@@ -88,7 +131,7 @@ def build_textures():
 	]:
 		image = Image.open(io.BytesIO(original[index][2]))
 		if top:
-			replacement = bubble(image, text, top, end, bold_glass=text != 'Этаж')
+			replacement = bubble(image, text, top, end, bold_glass=index == 241)
 		else:
 			label = glass(text, (image.width, round(image.height * .76)))
 			replacement = Image.new('LA', image.size)
@@ -107,6 +150,7 @@ def build_textures():
 		modified[index][2] = encoded.getvalue()
 
 	other = hd.read_pack('NotClassificated')
+	cave_textures(modified, other)
 	for title, pack, visible, mask in WARNINGS.values():
 		entries = modified if pack == 'CommonTexture' else other
 		for index in (visible, mask):
@@ -125,7 +169,7 @@ def build_textures():
 def build_screens():
 	result = {}
 	result.update(screens(ROMFS, glass, bubble))
-	result.update(extra_screens(ROMFS, glass))
+	result.update(extra_screens(ROMFS, glass, cave_glass))
 	result.update(warning_screens(ROMFS, glass))
 	return result
 
