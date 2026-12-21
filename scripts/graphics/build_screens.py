@@ -491,6 +491,12 @@ def extra_screens(romfs, glass, cave_glass):
                 continue
             for layout, labels, aliases in extra_labels(name):
                 screen_labels(files, layout, labels, glass, aliases=aliases)
+            if name == 'result_title_new':
+                # Today's Report has an independent animated apostrophe.
+                apostrophe = Layout(files['result_title_new.blo']).name('PICT_003')
+                assert apostrophe == 'al_l_kanma_0.bti'
+                original = files[apostrophe]
+                files[apostrophe] = original[:32] + bytes(len(original) - 32)
             yield path, repack(archive, files)
 
 

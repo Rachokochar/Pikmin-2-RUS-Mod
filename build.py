@@ -1,6 +1,7 @@
 """Build the Pikmin 2 Switch localization from translation/mesRes_engUS.txt."""
 
 import json
+import re
 import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -65,12 +66,31 @@ def controls(raw):
     return [value for kind, value in tokens(raw) if kind == 'control']
 
 
+def verify_dialogue(text, index):
+    for page in text.split('{1a05020000}'):
+        visible = re.sub(r'\{1a060000[0-9a-f]{4}\}', '@', page)
+        lines = re.sub(r'\{[0-9a-f]+\}', '', visible).strip('\n').splitlines()
+        if len(lines) > 3 or any(len(line) > 30 or line != line.strip() for line in lines):
+            raise ValueError(f'{index:#x}: dialogue exceeds 3 x 30 or has stray spaces: {lines}')
+        for line, following in zip(lines, lines[1:]):
+            if len(line) + 1 + len(following.partition(' ')[0]) <= 30:
+                raise ValueError(f'{index:#x}: premature dialogue wrap: {lines}')
+
+
 def verify_messages(original, translated, texts, lang):
     source, result = messages(original), messages(translated)
     if len(source) != len(result) or len(result) != len(texts):
         raise ValueError(f'{lang}: message count changed')
     for index, ((mid, raw, attrs), (new_mid, new_raw, new_attrs), text) in enumerate(zip(source, result, texts)):
-        if ((mid, attrs, controls(raw)) != (new_mid, new_attrs, controls(new_raw))
+        expected = controls(raw)
+        if 4 <= index <= 0x12:
+            # Use normal reveal speed for upgrade names only; preserve scripted pauses.
+            slow = expected.index(bytes.fromhex('1a060200011e'))
+            assert slow > 0 and expected[slow - 1] == bytes.fromhex('1a0602000201')
+            expected[slow] = bytes.fromhex('1a06020001ff')
+        if 2 <= index <= 0x21 or 0x346 <= index <= 0x395:
+            verify_dialogue(text, index)
+        if ((mid, attrs, expected) != (new_mid, new_attrs, controls(new_raw))
                 or bool(raw) != bool(new_raw) or readable(new_raw, 'cp1251') != text):
             raise ValueError(f'{lang}: ID, attributes, control codes or text mismatch at index {index:#x}')
 
