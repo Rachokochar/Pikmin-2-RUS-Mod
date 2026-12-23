@@ -2,9 +2,25 @@
 
 Неофициальный русификатор Pikmin 2 для Nintendo Switch, версия игры **1.0.0** (Title ID `0100D680194B2000`).
 
-Мод заменяет 2 048 записей сообщений для English и British English, добавляет кириллицу в шрифты `font_foreign`,
-`EUFont` и `CommonFont`, переводит HD-текстуры и графические надписи на 24 экранах каждой английской локализации. Часть
-интерфейса и названий этажей может остаться на английском.
+Мод заменяет англоязычные надписи на русскоязычные, добавляет кириллицу в шрифты `font_foreign`, `EUFont` и
+`CommonFont`, переводит HD-текстуры и графические надписи на 24 экранах каждой английской локализации. Часть интерфейса
+и названий этажей может остаться на английском.
+
+## Примеры перевода
+
+<table>
+  <tr>
+    <td colspan="2"><img src="screenshots/title-screen.jpg" alt="Главное меню"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/title-press.jpg" alt="Титульный экран: «Нажмите A»"></td>
+    <td><img src="screenshots/area-select.jpg" alt="Выбор локации: «День 8»"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/area-name.jpg" alt="Заставка с названием локации"></td>
+    <td><img src="screenshots/intro-subtitle.jpg" alt="Сюжетная сцена с субтитрами"></td>
+  </tr>
+</table>
 
 ## Установка в Eden
 
