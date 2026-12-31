@@ -17,5 +17,3 @@ __pycache__/
 # IDE и локальные кэши
 .idea/
 .vscode/
-.ruff_cache/
-/graphify-out/
